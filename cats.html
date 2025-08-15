@@ -1,0 +1,93 @@
+<?php
+require __DIR__ . '/vendor/autoload.php';
+session_start();
+
+// CONFIGURE YOUR GOOGLE CREDENTIALS HERE
+$clientID = 'YOUR_CLIENT_ID';
+$clientSecret = 'YOUR_CLIENT_SECRET';
+$redirectUri = 'http://localhost:8000/index.php'; // Must match Google Console exactly
+
+// Initialize Google Client
+$client = new Google_Client();
+$client->setClientId($clientID);
+$client->setClientSecret($clientSecret);
+$client->setRedirectUri($redirectUri);
+$client->addScope('email');
+$client->addScope('profile');
+
+// LOGOUT
+if (isset($_GET['logout'])) {
+    session_destroy();
+    header('Location: index.php');
+    exit();
+}
+
+// HANDLE GOOGLE CALLBACK
+if (isset($_GET['code'])) {
+    $token = $client->fetchAccessTokenWithAuthCode($_GET['code']);
+
+    // Check for errors in token response
+    if (!isset($token['error'])) {
+        $client->setAccessToken($token);
+
+        $google_oauth = new Google_Service_Oauth2($client);
+        $google_account_info = $google_oauth->userinfo->get();
+
+        $_SESSION['user_email'] = $google_account_info->email;
+        $_SESSION['user_name']  = $google_account_info->name;
+        $_SESSION['user_pic']   = $google_account_info->picture;
+
+        header('Location: index.php');
+        exit();
+    } else {
+        echo "Error fetching token: " . htmlspecialchars($token['error_description']);
+        exit();
+    }
+}
+
+// DISPLAY HTML
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Cats</title>
+<style>
+  .image {
+    transition: transform 0.6s;
+    cursor: pointer;
+  }
+  #toggle:checked + label img {
+    transform: rotate(180deg);
+  }
+  #toggle {
+    display: none;
+  }
+  p { color: red; }
+</style>
+</head>
+<body>
+
+<?php if (!isset($_SESSION['user_email'])): ?>
+  <h2>Please Login with Gmail</h2>
+  <a href="<?php echo htmlspecialchars($client->createAuthUrl()); ?>">
+    <img src="https://developers.google.com/identity/images/btn_google_signin_dark_normal_web.png" alt="Login with Google">
+  </a>
+<?php else: ?>
+  <h3>Welcome, <?php echo htmlspecialchars($_SESSION['user_name']); ?>!</h3>
+  <img src="<?php echo htmlspecialchars($_SESSION['user_pic']); ?>" alt="Profile Picture" style="border-radius:50%;"><br>
+  <p>Email: <?php echo htmlspecialchars($_SESSION['user_email']); ?></p>
+  <a href="?logout=1">Logout</a>
+
+  <hr>
+
+  <h1>Cats</h1>
+  <p>Cats are animals</p>
+  <input type="checkbox" id="toggle">
+  <label for="toggle">
+    <img src="images.jpg" class="image" alt="Cat Image" />
+  </label>
+<?php endif; ?>
+
+</body>
+</html>
